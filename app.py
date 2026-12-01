@@ -8,15 +8,24 @@ import smtplib, ssl
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from email.mime.image import MIMEImage
+import os
 PORT = 3000
+
+def require_env(name):
+    value = os.environ.get(name)
+    if not value:
+        raise RuntimeError(
+            '{} is not set. Set it in the environment before you start the app, '
+            'see .env.example.'.format(name)
+        )
+    return value
+
 app = Flask(__name__)
 app._static_folder='static/'
-app.secret_key = "super secret key"
+app.secret_key = require_env("FLASK_SECRET_KEY")
+sender = require_env("SMTP_SENDER")
+sender_password = require_env("SMTP_PASSWORD")
 items_cart2 = []
-
-#EMAIL AND PASSWORD FOR ECOMMERCE STORE GMAIL ACCOUNT - FOR SENDING EMAIL TO CUSTOMER
-sender = 'ecommerce220.spring2021@gmail.com'
-sender_password = 'ecommerce220'
 
 #IMPLEMENT INDEX PAGE
 @app.route("/", methods=["GET","POST"])
@@ -60,7 +69,7 @@ def previous_orders():
 
 def id_generator(size=6, chars=string.ascii_uppercase + string.digits):
     return ''.join(random.choice(chars) for _ in range(size))
-def send_email_protocol(sender, sender_password, receiver, message):
+def send_email_protocol(receiver, message):
     s = smtplib.SMTP('smtp.gmail.com', 587)
     s.starttls()
     s.login(sender, sender_password)  
@@ -71,7 +80,6 @@ def send_password_recovery_email(user_email):
     message = MIMEMultipart("alternative")
     message["Subject"] = "Password Recovery"
     message["From"] = sender
-    user_email = 'thanhngocnguyentuong@gmail.com'
     message["To"] = user_email
     code = id_generator(size=20)
     url = 'http://localhost:{}/password_recovery/{}'.format(PORT, code)
@@ -86,7 +94,7 @@ def send_password_recovery_email(user_email):
     """.format(url, url)
     part2 = MIMEText(html, "html")
     message.attach(part2)
-    send_email_protocol(sender, sender_password, user_email, message)
+    send_email_protocol(user_email, message)
 #SENDING ORDER CONFIRMATION EMAIL
 def send_confirm_email(user_email, asd):
     print('in send confirm email')
@@ -116,8 +124,8 @@ def send_confirm_email(user_email, asd):
     """.format(items)
     part2 = MIMEText(html, "html")
     message.attach(part2)
-    print('sending email to {} CONTENT {}'.format(user_email, items))
-    send_email_protocol(sender, sender_password, user_email, message)
+    print('sending email to {}'.format(user_email))
+    send_email_protocol(user_email, message)
     print('done sending confirm email')
 
 #IMPLEMENT CHECKOUT/TRACKING
@@ -165,7 +173,7 @@ def logout():
     if 'shopping_cart' in session:
         session.pop('shopping_cart', None)
     session['login_status'] = False
-    return redirect(url_for('index', products=session['all_products'] ))
+    return redirect(url_for('index'))
 
 #IMPLEMENT REGISTRATION
 @app.route("/register", methods=["GET","POST"])
@@ -194,18 +202,16 @@ def register_form():
 def password_recovery(code):
     print('session ', session)
     if code == session['code'] and 'email_forgot_pwd' in session:
-        old_password = db.account_retrieve_password(session['email_forgot_pwd'])
         print('request method from pass recovery ', request.method)
         if request.method == "GET":
-            return render_template('password_reset.html', user_email=session['email_forgot_pwd'], old_password=old_password)
+            return render_template('password_reset.html', user_email=session['email_forgot_pwd'])
         # else:#if request.method =='POST':
         new_password = request.form.get("password")
         db.account_update_password(session['email_forgot_pwd'], new_password)
-        print('password upate from {} to {}'.format(old_password, new_password))
-        print(session['email']+' login successfully')
+        print('password updated for {}'.format(session['email_forgot_pwd']))
         session['email'] = session['email_forgot_pwd']
         session['login_status'] = True
-        return redirect(url_for('index',products=session['all_products'] ))
+        return redirect(url_for('index'))
     return render_template('forgot_password.html', message='Error')
             
 #IMPLEMENT LOGIN
@@ -220,11 +226,11 @@ def login_form():
 
             if len(email_inp)==0 or len(password_inp)==0:
                 return render_template("login.html", message="missing_info")
-            elif email_check == email_inp and password_check == password_inp: 
+            elif email_check == email_inp and password_check: 
                 session['email'] = email_inp
                 session['login_status'] = True
                 print('login successfully')
-                return redirect(url_for('index',products=session['all_products'] ))
+                return redirect(url_for('index'))
             else:
                 return render_template("login.html", message="failed_login")
         else: # 'forget' in request.form:

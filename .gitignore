@@ -1,0 +1,12 @@
+# Local SQLite database, written by the app and created by create_table.py
+ecommerce.db
+
+# Server side Flask-Session files
+flask_session/
+
+# Python bytecode
+__pycache__/
+*.pyc
+
+# Local environment file that holds the secrets
+.env

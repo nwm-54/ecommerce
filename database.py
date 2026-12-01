@@ -1,20 +1,21 @@
 import sqlite3
+from werkzeug.security import generate_password_hash, check_password_hash
+
+#Return False for a stored value that is not a hash, such as a password that a
+#row stored in clear text before this app hashed its passwords.
+def _password_matches(stored_password, password):
+    try:
+        return check_password_hash(stored_password, password)
+    except (ValueError, TypeError):
+        return False
 
 #add new account to accounts table
 def add_account(email, password):
     conn = sqlite3.connect('ecommerce.db')
     c = conn.cursor()
-    c.execute("INSERT INTO accounts VALUES (?,?,?)",(email, password,''))
+    c.execute("INSERT INTO accounts VALUES (?,?,?)",(email, generate_password_hash(password),''))
     conn.commit()
     conn.close()
-def account_retrieve_password(email):
-    conn = sqlite3.connect('ecommerce.db')
-    c = conn.cursor()
-    pw = c.execute("SELECT password FROM accounts WHERE email=(?)",(email,)).fetchone()
-    conn.commit()
-    conn.close()
-    print('retrieve password ', pw[0])
-    return pw[0]
 #Check if registered email is already exist - cannot have duplicate email in database
 def account_check_exist(email):
     conn = sqlite3.connect('ecommerce.db')
@@ -27,7 +28,7 @@ def account_check_exist(email):
 def account_update_password(email, new_password):
     conn = sqlite3.connect('ecommerce.db')
     c = conn.cursor()
-    c.execute("UPDATE accounts SET password=(?) WHERE email=(?)",(new_password, email))
+    c.execute("UPDATE accounts SET password=(?) WHERE email=(?)",(generate_password_hash(new_password), email))
     conn.commit()
     conn.close()
 def cancel_orders_from_accounts(email, order_number, item_id):
@@ -86,16 +87,20 @@ def retrieve_prev_orders_from_accounts(email):
             items.append(item)
     return items
 #look up account in accounts table
-#return email, password if exists
+#return (email, True) if the password matches, (email, False) if it does not,
+#and (None, False) if the email is not in the table
+#A row that still holds a clear text password never matches. Its owner must set
+#a new password with the password recovery link, which stores a hash.
 def retrieve_account(email, password):
     conn = sqlite3.connect('ecommerce.db')
     c = conn.cursor()
     acc = c.execute("SELECT * FROM accounts WHERE email=(?)",(email,)).fetchall()
     conn.commit()
     conn.close()
-    if acc:
-        return acc[0][0], acc[0][1] #email, password
-    return None, None #email not exist in the table
+    if not acc:
+        return None, False #email not exist in the table
+    stored_email, stored_password = acc[0][0], acc[0][1]
+    return stored_email, _password_matches(stored_password, password)
 def products_add_user_review(email, product_id, rating, review): 
     conn = sqlite3.connect('ecommerce.db')
     c = conn.cursor()
