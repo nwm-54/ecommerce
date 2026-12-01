@@ -5,10 +5,14 @@ import math
 import random
 import string
 import smtplib, ssl
+import os
+import secrets
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from email.mime.image import MIMEImage
 PORT = 3000
+RESET_TOKEN_TTL_SECONDS = 30 * 60
+RESET_LINK_BASE_URL = os.environ.get('PASSWORD_RESET_BASE_URL', 'http://localhost:{}'.format(PORT))
 app = Flask(__name__)
 app._static_folder='static/'
 app.secret_key = "super secret key"
@@ -68,14 +72,14 @@ def send_email_protocol(sender, sender_password, receiver, message):
     s.quit()
 #SENDING PASSWORD RECOVERY EMAIL
 def send_password_recovery_email(user_email):
+    token = secrets.token_urlsafe(32)
+    expires_at = int(datetime.now().timestamp()) + RESET_TOKEN_TTL_SECONDS
+    db.create_password_reset_token(user_email, token, expires_at)
     message = MIMEMultipart("alternative")
     message["Subject"] = "Password Recovery"
     message["From"] = sender
-    user_email = 'thanhngocnguyentuong@gmail.com'
     message["To"] = user_email
-    code = id_generator(size=20)
-    url = 'http://localhost:{}/password_recovery/{}'.format(PORT, code)
-    session['code'] = code
+    url = '{}/password_recovery/{}'.format(RESET_LINK_BASE_URL.rstrip('/'), token)
     html = """\
     <html>
     <body style="max-width: 300px;margin: auto;">
@@ -192,22 +196,20 @@ def register_form():
 #WHEN USERS FORGET PASSWORD
 @app.route("/password_recovery/<string:code>", methods=['GET', 'POST'])
 def password_recovery(code):
-    print('session ', session)
-    if code == session['code'] and 'email_forgot_pwd' in session:
-        old_password = db.account_retrieve_password(session['email_forgot_pwd'])
-        print('request method from pass recovery ', request.method)
-        if request.method == "GET":
-            return render_template('password_reset.html', user_email=session['email_forgot_pwd'], old_password=old_password)
-        # else:#if request.method =='POST':
-        new_password = request.form.get("password")
-        db.account_update_password(session['email_forgot_pwd'], new_password)
-        print('password upate from {} to {}'.format(old_password, new_password))
-        print(session['email']+' login successfully')
-        session['email'] = session['email_forgot_pwd']
-        session['login_status'] = True
-        return redirect(url_for('index',products=session['all_products'] ))
-    return render_template('forgot_password.html', message='Error')
-            
+    email = db.password_reset_token_email(code)
+    if email is None:
+        return render_template('forgot_password.html', message='This password reset link is invalid or has expired. Please request a new one.')
+    if request.method == "GET":
+        return render_template('password_reset.html', user_email=email)
+    new_password = request.form.get("password")
+    if not new_password:
+        return render_template('password_reset.html', user_email=email, message="Enter a new password.")
+    db.account_update_password(email, new_password)
+    db.delete_password_reset_tokens(email)
+    session['email'] = email
+    session['login_status'] = True
+    return redirect(url_for('index'))
+
 #IMPLEMENT LOGIN
 @app.route("/login", methods=["GET","POST"])
 def login_form():
@@ -230,7 +232,6 @@ def login_form():
         else: # 'forget' in request.form:
             print('in forget')
             if db.account_check_exist(email_inp):
-                session['email_forgot_pwd'] = email_inp
                 send_password_recovery_email(email_inp)
                 return render_template('forgot_password.html', message="A recovery link was sent to your email. Please use the link to reset your password")
             return render_template("forgot_password.html", message="Cannot find email in the database. Please sign up.")
