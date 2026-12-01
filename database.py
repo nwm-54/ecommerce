@@ -1,4 +1,6 @@
+import hashlib
 import sqlite3
+import time
 
 #add new account to accounts table
 def add_account(email, password):
@@ -190,3 +192,47 @@ def get_ratings_reviews_by_id(id):
         rating_sum += re[-2]
         reviews.append([re[-3].split('@')[0], re[-1]])
     return rating_sum/len(value), reviews
+
+#PASSWORD RESET TOKENS
+def _create_password_reset_table(c):
+    c.execute("""CREATE TABLE IF NOT EXISTS password_reset_tokens(
+        token_hash VARCHAR PRIMARY KEY,
+        email VARCHAR NOT NULL,
+        expires_at INTEGER NOT NULL)""")
+
+def _reset_token_hash(token):
+    return hashlib.sha256(token.encode('utf-8')).hexdigest()
+
+def create_password_reset_token(email, token, expires_at):
+    conn = sqlite3.connect('ecommerce.db')
+    c = conn.cursor()
+    _create_password_reset_table(c)
+    #one active link per account, so a new request retires the previous one
+    c.execute("DELETE FROM password_reset_tokens WHERE email=(?)",(email,))
+    c.execute("INSERT INTO password_reset_tokens VALUES (?,?,?)",(_reset_token_hash(token), email, int(expires_at)))
+    conn.commit()
+    conn.close()
+
+#Return the account a live token was issued for, or None if it is unknown or expired
+def password_reset_token_email(token):
+    conn = sqlite3.connect('ecommerce.db')
+    c = conn.cursor()
+    _create_password_reset_table(c)
+    token_hash = _reset_token_hash(token)
+    row = c.execute("SELECT email, expires_at FROM password_reset_tokens WHERE token_hash=(?)",(token_hash,)).fetchone()
+    conn.commit()
+    conn.close()
+    if row is None:
+        return None
+    if row[1] < int(time.time()):
+        delete_password_reset_tokens(row[0])
+        return None
+    return row[0]
+
+def delete_password_reset_tokens(email):
+    conn = sqlite3.connect('ecommerce.db')
+    c = conn.cursor()
+    _create_password_reset_table(c)
+    c.execute("DELETE FROM password_reset_tokens WHERE email=(?)",(email,))
+    conn.commit()
+    conn.close()
