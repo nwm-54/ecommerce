@@ -2,6 +2,7 @@ from flask import Flask, render_template, jsonify, request, url_for, session, re
 import database as db
 from datetime import date, time, datetime,timedelta  
 import math
+import functools
 import random
 import string
 import smtplib, ssl
@@ -13,6 +14,17 @@ app = Flask(__name__)
 app._static_folder='static/'
 app.secret_key = "super secret key"
 items_cart2 = []
+
+def is_logged_in():
+    return bool(session.get('login_status')) and 'email' in session
+
+def login_required(view):
+    @functools.wraps(view)
+    def wrapped(*args, **kwargs):
+        if not is_logged_in():
+            return redirect(url_for('login_form'))
+        return view(*args, **kwargs)
+    return wrapped
 
 #EMAIL AND PASSWORD FOR ECOMMERCE STORE GMAIL ACCOUNT - FOR SENDING EMAIL TO CUSTOMER
 sender = 'ecommerce220.spring2021@gmail.com'
@@ -28,7 +40,7 @@ def index():
         key = request.form['search']
         search_products = db.retrieve_products_by_key(key)
         
-        return render_template("index.html", products = search_products, login=session['login_status'], cart_item=[])
+        return render_template("index.html", products = search_products, login=session.get('login_status', False), cart_item=[])
     else:
         #IF NO SEARCH KEY, DISPLAY ALL PRODUCTS
         session['all_products'] = db.retrieve_all_products()
@@ -46,6 +58,7 @@ def about_us():
     return render_template('about_us.html')
 #IMPLEMENT SEE ORDERS HISTORY
 @app.route("/previous_orders", methods=['GET', "POST"])
+@login_required
 def previous_orders():
     orders = db.retrieve_prev_orders_from_accounts(session['email'])
     today = date.today().strftime("%m/%d/%Y")
@@ -150,6 +163,7 @@ def checkout():
 
 #CANCEL ORDERS
 @app.route("/cancel_orders", methods=["POST"])
+@login_required
 def cancel_orders():
     if request.method =='POST':
         item_id = db.products_get_id_from_name(request.json['item_name'])[0]
@@ -224,7 +238,7 @@ def login_form():
                 session['email'] = email_inp
                 session['login_status'] = True
                 print('login successfully')
-                return redirect(url_for('index',products=session['all_products'] ))
+                return redirect(url_for('index'))
             else:
                 return render_template("login.html", message="failed_login")
         else: # 'forget' in request.form:
@@ -242,6 +256,8 @@ def login_form():
 def product_info(id):
     if request.method == 'POST':
         print('IN POST')
+        if not is_logged_in():
+            return redirect(url_for('login_form'))
         user_rating = int (request.form.getlist('rating')[0])
         user_review = request.form['review_text_field']
         print(user_rating)
@@ -255,7 +271,7 @@ def product_info(id):
     # reviews = [['john', 'Good cap'], ['kelly', 'Perfect caps for a sunny day']]
     #Ex ['john', 'Good cap'] = #name of reviewer, #review
     has_user = False
-    if session['login_status']: #user is logged in
+    if is_logged_in(): #user is logged in
         has_user = True
     return render_template("product_info.html", info = info, ratings=ratings, reviews=reviews, has_user=has_user)
 
