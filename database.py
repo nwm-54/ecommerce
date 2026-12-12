@@ -54,7 +54,7 @@ def add_orders_to_accounts(items_cart, email):
     prev_orders = c.execute("SELECT orders FROM accounts WHERE email=(?)",(email,)).fetchone()
     parse_str = str(prev_orders[0])
     for item in items_cart:
-        if parse_str[-1] != ' ':
+        if parse_str and parse_str[-1] != ' ':
             parse_str += ' '
         parse_str += str(item['order_number'])+','+ str(item['id'])+','+str(item['count'])+','+str(item['ordered_date'])+','+str(item['arrived_date'])+','+str(item['total'])+' '
     c.execute("UPDATE accounts SET orders=(?) WHERE email=(?)",(parse_str, email))
