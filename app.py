@@ -240,13 +240,23 @@ def login_form():
 #VIEW PRODUCT INFO
 @app.route("/view_product/<int:id>", methods=["GET",'POST'])
 def product_info(id):
+    review_error = None
+    user_review = ''
     if request.method == 'POST':
         print('IN POST')
-        user_rating = int (request.form.getlist('rating')[0])
-        user_review = request.form['review_text_field']
-        print(user_rating)
-        print(user_review)
-        db.products_add_user_review(session['email'], id, user_rating, user_review)
+        rating_values = request.form.getlist('rating')
+        user_review = request.form.get('review_text_field', '')
+        try:
+            user_rating = int(rating_values[0]) if len(rating_values) == 1 else None
+        except ValueError:
+            user_rating = None
+        if user_rating not in range(1, 6) or not user_review.strip():
+            review_error = 'Select a rating from 1 to 5 stars and enter a review.'
+        else:
+            print(user_rating)
+            print(user_review)
+            db.products_add_user_review(session['email'], id, user_rating, user_review)
+            user_review = ''
     info = db.retrieve_products_by_id(id)
     ratings, reviews = db.get_ratings_reviews_by_id(id)
     ratings = str(math.floor(float(ratings)))
@@ -257,7 +267,7 @@ def product_info(id):
     has_user = False
     if session['login_status']: #user is logged in
         has_user = True
-    return render_template("product_info.html", info = info, ratings=ratings, reviews=reviews, has_user=has_user)
+    return render_template("product_info.html", info = info, ratings=ratings, reviews=reviews, has_user=has_user, user_review=user_review, review_error=review_error)
 
 #VIEW CONTACT INFO
 @app.route("/contacts", methods=["GET"])

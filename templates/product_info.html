@@ -144,18 +144,21 @@
 
                 <div id='add_review'>
                     <div class = "star-widget">
+                        {% if review_error %}
+                        <p id="review_error" role="alert" class="text-danger">{{ review_error }}</p>
+                        {% endif %}
                         <form id='form_review' method='POST'>
-                            <label for="vehicle1"> 1 star</label>
-                            <input type="checkbox" name="rating" value="1"><br>
-                            <label for="vehicle1"> 2 stars</label>
-                            <input type="checkbox" name="rating" value="2"><br>
-                            <label for="vehicle1"> 3 stars</label>
-                            <input type="checkbox" name="rating" value="3"><br>
-                            <label for="vehicle1"> 4 stars</label>
-                            <input type="checkbox" name="rating" value="4"><br>
-                            <label for="vehicle1"> 5 stars</label>
-                            <input type="checkbox" name="rating" value="5"><br>
-                            <input name= 'review_text_field' type=text > 
+                            <label for="rating_1"> 1 star</label>
+                            <input id="rating_1" type="radio" name="rating" value="1" required><br>
+                            <label for="rating_2"> 2 stars</label>
+                            <input id="rating_2" type="radio" name="rating" value="2" required><br>
+                            <label for="rating_3"> 3 stars</label>
+                            <input id="rating_3" type="radio" name="rating" value="3" required><br>
+                            <label for="rating_4"> 4 stars</label>
+                            <input id="rating_4" type="radio" name="rating" value="4" required><br>
+                            <label for="rating_5"> 5 stars</label>
+                            <input id="rating_5" type="radio" name="rating" value="5" required><br>
+                            <input id="review_text_field" name="review_text_field" type="text" value="{{ user_review }}" required>
                             <button id='review_submit_btn' type="submit" name="login" value="login" class="btn btn-primary">Add rating and review</button>
                         </form>    
                     </div>
@@ -189,9 +192,10 @@
             document.getElementById('review_submit_btn').disabled = true;
         }
         document.getElementById('form_review').onsubmit = () => {
-            reviews = document.getElementById('text').value;
-            if (!reviews){
-                alert('Reviews or rating is empty')
+            const reviewText = document.getElementById('review_text_field').value;
+            const rating = document.querySelector('input[name="rating"]:checked');
+            if (!reviewText.trim() || !rating){
+                alert('Select a rating from 1 to 5 stars and enter a review.')
                 return false;
             }
 
